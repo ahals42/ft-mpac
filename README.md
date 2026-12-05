@@ -20,6 +20,7 @@ ft-mpac/
 ├── src/
 │   ├── train.py               # QLoRA training, pushes the adapter to the Hub
 │   ├── evaluation.py          # ROUGE and BERTScore on the test set
+│   ├── stats.py               # 95% CIs and paired test, fine-tuned vs base
 │   └── inference.py           # Load the base model + adapter and chat with it
 ├── tests/                     # Data format and code tests
 ├── requirements.txt           # Dependencies
@@ -48,9 +49,10 @@ Settings are in `configs/lora_config.yaml`.
 ```python
 !python src/evaluation.py            # score the fine-tuned model on the test set
 !python src/evaluation.py --base     # score the base model
+!python src/stats.py                 # 95% CIs and paired test, fine-tuned vs base
 ```
 
-Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`.
+Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` adds 95% bootstrap confidence intervals and a paired Wilcoxon test to `outputs/stats.json`.
 
 ## Run
 
