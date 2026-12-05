@@ -1,0 +1,27 @@
+model_id: Qwen/Qwen3.5-4B
+quantize_4bit: true                # true = QLoRA, false = plain LoRA
+
+lora:
+  target_modules: all-linear       # default adapts only a few layers
+
+training:
+  output_dir: outputs/qwen3.5-4b-qlora
+  learning_rate: 2.0e-4            # standard LoRA rate, 10x the full fine-tuning default
+  per_device_train_batch_size: 2   # conversations per step; small to fit T4 memory
+  per_device_eval_batch_size: 2    # default 8 can run out of memory on the T4
+  gradient_accumulation_steps: 8   # 2 x 8 = 16 conversations per update
+  fp16: true                       # T4 has no bf16
+  model_init_kwargs:
+    dtype: float16                 # TRL loads in float32 by default; match fp16 to save memory
+  assistant_only_loss: true        # learn from assistant replies only
+  eval_strategy: epoch             # score on val.jsonl after each epoch
+  save_strategy: epoch             # save at the same points
+  load_best_model_at_end: true     # keep the best-scoring epoch
+  push_to_hub: true
+  hub_model_id: ahals42/ft-mpac-qwen3.5-4b-qlora
+  hub_private_repo: true
+
+data:
+  train_path: data/train.jsonl
+  val_path: data/val.jsonl
+  test_path: data/test.jsonl

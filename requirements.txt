@@ -1,0 +1,12 @@
+torch
+transformers
+peft
+trl
+datasets
+accelerate
+bitsandbytes
+evaluate
+rouge_score
+bert_score
+pyyaml
+pytest

@@ -1,0 +1,61 @@
+# ft-mpac
+
+## Overview
+
+QLoRA fine-tuning of [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) to answer physical activity behaviour change questions in line with the Multi-Process Action Control (M-PAC) framework.
+
+**Model:** [ahals42/ft-mpac-qwen3.5-4b-qlora](https://huggingface.co/ahals42/ft-mpac-qwen3.5-4b-qlora)
+
+## File structure
+
+```
+ft-mpac/
+├── configs/
+│   └── lora_config.yaml       # Model ID, LoRA layers, training settings, paths, Hub ID
+├── data/
+│   ├── train.jsonl            # 2,677 training conversations
+│   ├── val.jsonl              # 300 validation conversations
+│   ├── test.jsonl             # 500 held-out test conversations
+│   └── categories.jsonl       # Labels for every row: category, process, construct, turns
+├── src/
+│   ├── train.py               # QLoRA training, pushes the adapter to the Hub
+│   ├── evaluation.py          # ROUGE and BERTScore on the test set
+│   └── inference.py           # Load the base model + adapter and chat with it
+├── tests/                     # Data format and code tests
+├── requirements.txt           # Dependencies
+└── pytest.ini                 # Lets tests import src/
+```
+
+## Train
+
+On Google Colab, select a **T4 GPU** runtime and add `HF_TOKEN` (Hugging Face write token) and `GH_TOKEN` (GitHub read token) to Colab Secrets. Then run one line per cell:
+
+```python
+from google.colab import userdata
+token = userdata.get("GH_TOKEN")
+!git clone https://{token}@github.com/ahals42/ft-mpac.git
+%cd ft-mpac
+!pip install -r requirements.txt
+!pytest                              # data and code checks
+!python src/train.py --max_steps 5   # smoke test
+!python src/train.py                 # train and push the adapter to the Hub
+```
+
+Settings are in `configs/lora_config.yaml`.
+
+## Evaluate
+
+```python
+!python src/evaluation.py            # score the fine-tuned model on the test set
+!python src/evaluation.py --base     # score the base model
+```
+
+Scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) are saved to `outputs/`.
+
+## Run
+
+```python
+!python src/inference.py             # chat with the model (type quit to stop)
+```
+
+Loads the base model and the trained adapter from the Hub.
