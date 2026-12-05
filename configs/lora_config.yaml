@@ -32,3 +32,4 @@ evaluation:
   base_system_prompt_path: configs/base_system_prompt.txt  # full rules for base and frontier
   claude_model: claude-haiku-5-5
   gpt_model: gpt-6-luna
+  frontier_workers: 16  # requests sent at once; far under both APIs' rate limits

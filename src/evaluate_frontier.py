@@ -1,6 +1,8 @@
 """Score frontier API models on the test set, with the base model's system prompt and scoring."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import anthropic
@@ -39,6 +41,12 @@ def reply_gpt(client: openai.OpenAI, model: str, messages: list[dict]) -> str:
     return response.output_text.strip()
 
 
+def reply_all(reply, client, model: str, prompts: list[list[dict]], workers: int) -> list[str]:
+    """Send prompts in parallel; replies come back in the same order as the prompts."""
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return list(executor.map(partial(reply, client, model), prompts))
+
+
 # Provider -> (client class, reply function); the model IDs are in the config
 PROVIDERS = {
     "claude": (anthropic.Anthropic, reply_claude),
@@ -62,7 +70,8 @@ def main() -> None:
 
     client_class, reply = PROVIDERS[args.provider]
     client = client_class()
-    predictions = [reply(client, model, p) for p in prompts]
+    workers = cfg["evaluation"]["frontier_workers"]
+    predictions = reply_all(reply, client, model, prompts, workers)
 
     print(model, save_results(model, prompts, references, predictions))
 

@@ -44,3 +44,14 @@ def test_reply_gpt_sends_instructions_with_reasoning_off():
     assert kwargs["reasoning"] == {"effort": "none"}
     assert kwargs["max_output_tokens"] == 200
     assert kwargs["model"] == "gpt-6-luna"
+
+
+def test_reply_all_keeps_prompt_order():
+    prompts = [[{"role": "user", "content": str(number)}] for number in range(20)]
+
+    def fake_reply(client, model, messages):
+        return messages[-1]["content"]
+
+    replies = evaluate_frontier.reply_all(fake_reply, None, "model", prompts, workers=8)
+
+    assert replies == [str(number) for number in range(20)]
