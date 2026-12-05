@@ -54,7 +54,7 @@ def build_trainer(cfg: dict, max_steps: int | None = None) -> SFTTrainer:
             push_to_hub=False,
         )
 
-    return SFTTrainer(
+    trainer = SFTTrainer(
         model=cfg["model_id"],
         args=SFTConfig(**training),
         train_dataset=data["train"],
@@ -62,6 +62,14 @@ def build_trainer(cfg: dict, max_steps: int | None = None) -> SFTTrainer:
         peft_config=LoraConfig(**cfg["lora"]),
         quantization_config=build_quantization_config(cfg),
     )
+
+    # TRL stores LoRA weights in bf16 for 4-bit models, but the fp16 gradient scaler
+    # needs float32 (PEFT's own default for adapters)
+    for param in trainer.model.parameters():
+        if param.requires_grad:
+            param.data = param.data.float()
+
+    return trainer
 
 
 def main() -> None:

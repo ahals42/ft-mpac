@@ -3,6 +3,7 @@ quantize_4bit: true                # true = QLoRA, false = plain LoRA
 
 lora:
   target_modules: all-linear       # default adapts only a few layers
+  exclude_modules: ".*visual.*"    # skip the vision encoder; this model is text-only
 
 training:
   output_dir: outputs/qwen3.5-4b-qlora
