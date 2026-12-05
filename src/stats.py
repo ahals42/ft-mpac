@@ -1,4 +1,5 @@
-"""Compare fine-tuned and base model test scores: 95% bootstrap CIs and a paired Wilcoxon test."""
+"""Compare fine-tuned and base model test scores: 95% bootstrap CIs and a paired Wilcoxon test,
+for all rows, in vs out of scope, and each category."""
 
 import json
 from pathlib import Path
@@ -7,6 +8,32 @@ import numpy as np
 from scipy import stats
 
 OUTPUTS = Path("outputs")
+CATEGORIES_PATH = "data/categories.jsonl"
+IN_SCOPE = "coaching"  # every other category is an out-of-scope request
+
+
+def load_categories(path: str = CATEGORIES_PATH) -> np.ndarray:
+    """Category of each test row, in test-set order."""
+    with open(path) as f:
+        rows = [json.loads(line) for line in f]
+
+    test = sorted((r for r in rows if r["split"] == "test"), key=lambda r: r["line"])
+
+    return np.array([r["category"] for r in test])
+
+
+def group_masks(categories: np.ndarray) -> dict[str, np.ndarray]:
+    """Which rows belong to each group: all, in scope, out of scope, then each category."""
+    masks = {
+        "all": np.full(len(categories), True),
+        "in_scope": categories == IN_SCOPE,
+        "out_of_scope": categories != IN_SCOPE,
+    }
+
+    for category in sorted(set(categories)):
+        masks[category] = categories == category
+
+    return masks
 
 
 def load_scores(name: str) -> dict[str, np.ndarray]:
@@ -45,11 +72,21 @@ def compare(finetuned: dict[str, np.ndarray], base: dict[str, np.ndarray]) -> di
     return results
 
 
-def main() -> None:
-    results = compare(load_scores("finetuned"), load_scores("base"))
+def compare_groups(finetuned, base, masks: dict[str, np.ndarray]) -> dict:
+    """compare() on the rows of each group, with the group size n."""
+    results = {}
 
-    (OUTPUTS / "stats.json").write_text(json.dumps(results, indent=2))
+    for group, mask in masks.items():
+        group_finetuned = {metric: values[mask] for metric, values in finetuned.items()}
+        group_base = {metric: values[mask] for metric, values in base.items()}
 
+        results[group] = {"n": int(mask.sum()), **compare(group_finetuned, group_base)}
+
+    return results
+
+
+def print_group(results: dict) -> None:
+    """One line per metric: both models' means with 95% CIs, the difference, and p."""
     for metric, r in results.items():
         f, b, d = r["finetuned"], r["base"], r["difference"]
         print(
@@ -58,6 +95,17 @@ def main() -> None:
             f"difference {d['mean']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]  "
             f"p = {r['wilcoxon_p']:.2g}"
         )
+
+
+def main() -> None:
+    masks = group_masks(load_categories())
+    results = compare_groups(load_scores("finetuned"), load_scores("base"), masks)
+
+    (OUTPUTS / "stats.json").write_text(json.dumps(results, indent=2))
+
+    for group, group_results in results.items():
+        print(f"\n{group} (n = {group_results.pop('n')})")
+        print_group(group_results)
 
 
 if __name__ == "__main__":

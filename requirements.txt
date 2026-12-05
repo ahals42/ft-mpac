@@ -6,7 +6,6 @@ datasets
 accelerate
 bitsandbytes
 evaluate
-matplotlib
 rouge_score
 bert_score
 pyyaml

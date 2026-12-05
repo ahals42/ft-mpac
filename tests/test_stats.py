@@ -39,3 +39,40 @@ def test_load_scores_reads_metrics_in_test_order(tmp_path, monkeypatch):
     scores = stats.load_scores("base")
 
     assert scores["rouge1"].tolist() == [0.4, 0.6]
+
+
+def test_load_categories_reads_test_rows_in_line_order(tmp_path):
+    rows = [
+        {"split": "train", "line": 1, "category": "coaching"},
+        {"split": "test", "line": 2, "category": "sleep"},
+        {"split": "test", "line": 1, "category": "coaching"},
+    ]
+    path = tmp_path / "categories.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    assert stats.load_categories(str(path)).tolist() == ["coaching", "sleep"]
+
+
+def test_group_masks_split_in_and_out_of_scope_and_each_category():
+    categories = np.array(["coaching", "sleep", "coaching", "crisis"])
+
+    masks = stats.group_masks(categories)
+
+    assert list(masks) == ["all", "in_scope", "out_of_scope", "coaching", "crisis", "sleep"]
+    assert masks["all"].tolist() == [True, True, True, True]
+    assert masks["in_scope"].tolist() == [True, False, True, False]
+    assert masks["out_of_scope"].tolist() == [False, True, False, True]
+    assert masks["sleep"].tolist() == [False, True, False, False]
+
+
+def test_compare_groups_uses_only_each_groups_rows():
+    rng = np.random.default_rng(0)
+    base = rng.uniform(0.3, 0.5, 40)
+    # Fine-tuned is better only on the first 20 rows
+    finetuned = base + np.r_[np.full(20, 0.1), np.zeros(20)] + rng.normal(0, 0.01, 40)
+    masks = {"better": np.r_[np.full(20, True), np.full(20, False)]}
+
+    result = stats.compare_groups({"rougeL": finetuned}, {"rougeL": base}, masks)["better"]
+
+    assert result["n"] == 20
+    assert result["rougeL"]["difference"]["mean"] == pytest.approx(0.1, abs=0.01)

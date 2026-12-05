@@ -13,6 +13,14 @@ from train import load_config
 ROUGE_TYPES = ["rouge1", "rouge2", "rougeL"]
 METRICS = ROUGE_TYPES + ["bertscore_f1"]
 
+# Full M-PAC, style and scope rules, so the base model is told everything the fine-tune learned
+BASE_SYSTEM_PROMPT_PATH = Path("configs/base_system_prompt.txt")
+
+
+def with_system_prompt(prompts: list[list[dict]], system_prompt: str) -> list[list[dict]]:
+    """Replace the system message at the start of each conversation with system_prompt."""
+    return [[{"role": "system", "content": system_prompt}] + p[1:] for p in prompts]
+
 
 def load_test(path: str) -> tuple[list[list[dict]], list[str]]:
     """Split each test conversation into the prompt (all but the last reply) and the gold reply."""
@@ -52,11 +60,16 @@ def summarise(scores: list[dict]) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", action="store_true", help="score the base model, no adapter")
+    parser.add_argument(
+        "--base", action="store_true", help="score the base model, no adapter, full system prompt"
+    )
     args = parser.parse_args()
 
     cfg = load_config()
     prompts, references = load_test(cfg["data"]["test_path"])
+
+    if args.base:
+        prompts = with_system_prompt(prompts, BASE_SYSTEM_PROMPT_PATH.read_text().strip())
 
     name = "base" if args.base else "finetuned"
     model, processor = load_model(cfg, adapter=not args.base)

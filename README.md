@@ -11,7 +11,8 @@ QLoRA fine-tuning of [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) to ans
 ```
 ft-mpac/
 ├── configs/
-│   └── lora_config.yaml       # Model ID, LoRA layers, training settings, paths, Hub ID
+│   ├── lora_config.yaml       # Model ID, LoRA layers, training settings, paths, Hub ID
+│   └── base_system_prompt.txt # Full M-PAC, style and scope rules for the base model
 ├── data/
 │   ├── train.jsonl            # 2,677 training conversations
 │   ├── val.jsonl              # 300 validation conversations
@@ -19,9 +20,8 @@ ft-mpac/
 │   └── categories.jsonl       # Labels for every row: category, process, construct, turns
 ├── src/
 │   ├── train.py               # QLoRA training, pushes the adapter to the Hub
-│   ├── plot_loss.py           # Training vs validation loss figure and log
 │   ├── evaluation.py          # ROUGE and BERTScore on the test set
-│   ├── stats.py               # 95% CIs and paired test, fine-tuned vs base
+│   ├── stats.py               # 95% CIs and paired test, fine-tuned vs base, by scope and category
 │   └── inference.py           # Load the base model + adapter and chat with it
 ├── tests/                     # Data format and code tests
 ├── requirements.txt           # Dependencies
@@ -41,20 +41,21 @@ token = userdata.get("GH_TOKEN")
 !pytest                              # data and code checks
 !python src/train.py --max_steps 5   # smoke test
 !python src/train.py                 # train and push the adapter to the Hub
-!python src/plot_loss.py             # loss figure and full training log
 ```
 
-Settings are in `configs/lora_config.yaml`. `plot_loss.py` saves `outputs/loss_curve.png` (training vs validation loss) and `outputs/training_log.json` (every logged step); download `outputs/` before the session ends.
+Settings are in `configs/lora_config.yaml`.
 
 ## Evaluate
 
 ```python
 !python src/evaluation.py            # score the fine-tuned model on the test set
-!python src/evaluation.py --base     # score the base model
+!python src/evaluation.py --base     # score the base model with the full system prompt
 !python src/stats.py                 # 95% CIs and paired test, fine-tuned vs base
 ```
 
-Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` adds 95% bootstrap confidence intervals and a paired Wilcoxon test to `outputs/stats.json`.
+Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` adds 95% bootstrap confidence intervals and a paired Wilcoxon test to `outputs/stats.json`, for all rows, in scope (coaching) vs out of scope, and each category in `data/categories.jsonl`.
+
+The base model gets `configs/base_system_prompt.txt` as its system prompt: the M-PAC, style and scope rules the training data was written to, so it is told everything the fine-tuned model learned.
 
 ## Run
 

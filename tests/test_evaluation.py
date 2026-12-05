@@ -52,3 +52,18 @@ def test_load_test_splits_prompt_and_gold_reply():
 
     assert len(prompts) == len(references) == 500
     assert prompts[0][-1]["role"] == "user"
+
+
+def test_with_system_prompt_replaces_only_the_system_message():
+    prompts = [[{"role": "system", "content": "short"}, {"role": "user", "content": "hi"}]]
+
+    result = evaluation.with_system_prompt(prompts, "full rules")
+
+    assert result == [[{"role": "system", "content": "full rules"}, {"role": "user", "content": "hi"}]]
+
+
+def test_base_system_prompt_file_has_the_scope_rules():
+    text = evaluation.BASE_SYSTEM_PROMPT_PATH.read_text()
+
+    assert text.startswith("You are a helpful assistant who is an expert in the Multi-Process")
+    assert "988" in text and "registered dietitian" in text
