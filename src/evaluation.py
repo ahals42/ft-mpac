@@ -7,7 +7,7 @@ from statistics import mean
 
 import evaluate
 
-from inference import generate_reply, load_model
+from inference import generate_replies, load_model
 from train import load_config
 
 ROUGE_TYPES = ["rouge1", "rouge2", "rougeL"]
@@ -91,7 +91,7 @@ def main() -> None:
 
     name = "base" if args.base else "finetuned"
     model, processor = load_model(cfg, adapter=not args.base)
-    predictions = [generate_reply(model, processor, p) for p in prompts]
+    predictions = generate_replies(model, processor, prompts, cfg["evaluation"]["batch_size"])
 
     print(name, save_results(name, prompts, references, predictions))
 

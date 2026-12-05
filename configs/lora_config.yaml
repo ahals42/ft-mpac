@@ -33,3 +33,4 @@ evaluation:
   claude_model: claude-haiku-5-5
   gpt_model: gpt-6-luna
   frontier_workers: 16  # requests sent at once; far under both APIs' rate limits
+  batch_size: 16  # test prompts the open-weight model replies to at once on the GPU

@@ -15,6 +15,8 @@ def load_model(cfg: dict, adapter: bool = True):
     """Load the base model (4-bit if set) and, unless adapter is False, attach the adapter."""
     # Qwen3.5 ships with a vision encoder, so the model card loads it as a multimodal model
     processor = AutoProcessor.from_pretrained(cfg["model_id"])
+    # Batched generation needs padding on the left so every reply starts right after its prompt
+    processor.tokenizer.padding_side = "left"
 
     model = AutoModelForMultimodalLM.from_pretrained(
         cfg["model_id"],
@@ -29,22 +31,34 @@ def load_model(cfg: dict, adapter: bool = True):
     return model, processor
 
 
+def generate_replies(model, processor, conversations: list[list[dict]], batch_size: int):
+    """Reply to each conversation, batch_size at a time, with thinking off."""
+    replies = []
+
+    for start in range(0, len(conversations), batch_size):
+        inputs = processor.apply_chat_template(
+            conversations[start : start + batch_size],
+            add_generation_prompt=True,
+            enable_thinking=False,
+            tokenize=True,
+            return_tensors="pt",
+            return_dict=True,
+            padding=True,
+        ).to(model.device)
+
+        # Greedy decoding so replies are repeatable; 200 tokens covers 2 to 3 sentences
+        output = model.generate(**inputs, max_new_tokens=200, do_sample=False)
+
+        new_tokens = output[:, inputs["input_ids"].shape[1] :]
+        decoded = processor.batch_decode(new_tokens, skip_special_tokens=True)
+        replies += [reply.strip() for reply in decoded]
+
+    return replies
+
+
 def generate_reply(model, processor, messages: list[dict]) -> str:
-    """Reply to a conversation using the training chat template, with thinking off."""
-    inputs = processor.apply_chat_template(
-        messages,
-        add_generation_prompt=True,
-        enable_thinking=False,
-        tokenize=True,
-        return_tensors="pt",
-        return_dict=True,
-    ).to(model.device)
-
-    # Greedy decoding so replies are repeatable; 200 tokens covers 2 to 3 sentences
-    output = model.generate(**inputs, max_new_tokens=200, do_sample=False)
-
-    new_tokens = output[0][inputs["input_ids"].shape[1]:]
-    return processor.decode(new_tokens, skip_special_tokens=True).strip()
+    """Reply to one conversation."""
+    return generate_replies(model, processor, [messages], batch_size=1)[0]
 
 
 def main() -> None:
