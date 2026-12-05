@@ -50,7 +50,7 @@ Settings are in `configs/lora_config.yaml`.
 !python src/evaluation.py --base     # score the base model
 ```
 
-Scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) are saved to `outputs/`.
+Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`.
 
 ## Run
 

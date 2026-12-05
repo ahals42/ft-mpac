@@ -10,11 +10,15 @@ import evaluation  # noqa: E402
 
 
 def fake_metric(name):
-    """Stand-in for evaluate.load with fixed scores."""
+    """Stand-in for evaluate.load with fixed per-reply scores for two replies."""
     metric = mock.Mock()
 
     if name == "rouge":
-        metric.compute.return_value = {"rouge1": 0.6, "rouge2": 0.5, "rougeL": 0.4}
+        metric.compute.return_value = {
+            "rouge1": [1.0, 0.2],
+            "rouge2": [1.0, 0.0],
+            "rougeL": [1.0, 0.1],
+        }
     else:
         metric.compute.return_value = {"f1": [0.9, 0.7]}
 
@@ -22,11 +26,25 @@ def fake_metric(name):
 
 
 @mock.patch("evaluation.evaluate.load", side_effect=fake_metric)
-def test_score_returns_rouge_and_mean_bertscore(load):
+def test_score_gives_one_row_per_reply(load):
     scores = evaluation.score(["a", "b"], ["a", "c"])
 
-    expected = {"rouge1": 0.6, "rouge2": 0.5, "rougeL": 0.4, "bertscore_f1": 0.8}
-    assert scores == pytest.approx(expected)
+    assert scores == [
+        {"rouge1": 1.0, "rouge2": 1.0, "rougeL": 1.0, "bertscore_f1": 0.9},
+        {"rouge1": 0.2, "rouge2": 0.0, "rougeL": 0.1, "bertscore_f1": 0.7},
+    ]
+
+
+def test_summarise_averages_each_metric():
+    scores = [
+        {"rouge1": 1.0, "rouge2": 1.0, "rougeL": 1.0, "bertscore_f1": 0.9},
+        {"rouge1": 0.2, "rouge2": 0.0, "rougeL": 0.1, "bertscore_f1": 0.7},
+    ]
+
+    summary = evaluation.summarise(scores)
+
+    expected = {"rouge1": 0.6, "rouge2": 0.5, "rougeL": 0.55, "bertscore_f1": 0.8}
+    assert summary == pytest.approx(expected)
 
 
 def test_load_test_splits_prompt_and_gold_reply():

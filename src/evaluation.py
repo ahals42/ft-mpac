@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from statistics import mean
 
 import evaluate
 
@@ -10,6 +11,7 @@ from inference import generate_reply, load_model
 from train import load_config
 
 ROUGE_TYPES = ["rouge1", "rouge2", "rougeL"]
+METRICS = ROUGE_TYPES + ["bertscore_f1"]
 
 
 def load_test(path: str) -> tuple[list[list[dict]], list[str]]:
@@ -20,12 +22,14 @@ def load_test(path: str) -> tuple[list[list[dict]], list[str]]:
     return [c[:-1] for c in conversations], [c[-1]["content"] for c in conversations]
 
 
-def score(predictions: list[str], references: list[str]) -> dict:
-    """Average ROUGE-1, ROUGE-2, ROUGE-L and BERTScore F1 over all replies."""
+def score(predictions: list[str], references: list[str]) -> list[dict]:
+    """ROUGE-1, ROUGE-2, ROUGE-L and BERTScore F1 for each reply."""
+    # use_aggregator=False returns one ROUGE score per reply instead of the average
     rouge = evaluate.load("rouge").compute(
         predictions=predictions,
         references=references,
         rouge_types=ROUGE_TYPES,
+        use_aggregator=False,
     )
 
     bertscore = evaluate.load("bertscore").compute(
@@ -34,36 +38,45 @@ def score(predictions: list[str], references: list[str]) -> dict:
         lang="en",
     )
 
-    # ROUGE returns NumPy floats, which json can't save; BERTScore returns one F1 per reply
-    f1 = bertscore["f1"]
-    return {**{name: float(rouge[name]) for name in ROUGE_TYPES}, "bertscore_f1": sum(f1) / len(f1)}
+    # float() because ROUGE returns NumPy floats, which json can't save
+    return [
+        {**{name: float(rouge[name][i]) for name in ROUGE_TYPES}, "bertscore_f1": f1}
+        for i, f1 in enumerate(bertscore["f1"])
+    ]
+
+
+def summarise(scores: list[dict]) -> dict:
+    """Average of each metric over all replies."""
+    return {metric: mean(s[metric] for s in scores) for metric in METRICS}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", action="store_true", help="score the base model, no adapter")
-    parser.add_argument("--replies", help='score saved replies: one {"reply": ...} per test row')
     args = parser.parse_args()
 
     cfg = load_config()
     prompts, references = load_test(cfg["data"]["test_path"])
 
-    if args.replies:
-        name = "existing"
-        with open(args.replies) as f:
-            predictions = [json.loads(line)["reply"] for line in f]
-    else:
-        name = "base" if args.base else "finetuned"
-        model, processor = load_model(cfg, adapter=not args.base)
-        predictions = [generate_reply(model, processor, p) for p in prompts]
+    name = "base" if args.base else "finetuned"
+    model, processor = load_model(cfg, adapter=not args.base)
+    predictions = [generate_reply(model, processor, p) for p in prompts]
 
     scores = score(predictions, references)
 
-    out = Path("outputs") / f"eval_{name}.json"
-    out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(scores, indent=2))
+    # One line per test question: what was asked, the gold reply, the model's reply, its scores
+    rows = [
+        {"line": i + 1, "question": p[-1]["content"], "gold": ref, "reply": pred, **s}
+        for i, (p, ref, pred, s) in enumerate(zip(prompts, references, predictions, scores))
+    ]
+    summary = summarise(scores)
 
-    print(name, scores)
+    out = Path("outputs")
+    out.mkdir(exist_ok=True)
+    (out / f"eval_{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (out / f"eval_{name}_summary.json").write_text(json.dumps(summary, indent=2))
+
+    print(name, summary)
 
 
 if __name__ == "__main__":
