@@ -19,6 +19,7 @@ ft-mpac/
 │   └── categories.jsonl       # Labels for every row: category, process, construct, turns
 ├── src/
 │   ├── train.py               # QLoRA training, pushes the adapter to the Hub
+│   ├── plot_loss.py           # Training vs validation loss figure and log
 │   ├── evaluation.py          # ROUGE and BERTScore on the test set
 │   ├── stats.py               # 95% CIs and paired test, fine-tuned vs base
 │   └── inference.py           # Load the base model + adapter and chat with it
@@ -40,9 +41,10 @@ token = userdata.get("GH_TOKEN")
 !pytest                              # data and code checks
 !python src/train.py --max_steps 5   # smoke test
 !python src/train.py                 # train and push the adapter to the Hub
+!python src/plot_loss.py             # loss figure and full training log
 ```
 
-Settings are in `configs/lora_config.yaml`.
+Settings are in `configs/lora_config.yaml`. `plot_loss.py` saves `outputs/loss_curve.png` (training vs validation loss) and `outputs/training_log.json` (every logged step); download `outputs/` before the session ends.
 
 ## Evaluate
 
