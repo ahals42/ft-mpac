@@ -13,9 +13,6 @@ from train import load_config
 ROUGE_TYPES = ["rouge1", "rouge2", "rougeL"]
 METRICS = ROUGE_TYPES + ["bertscore_f1"]
 
-# Full M-PAC, style and scope rules, so the base model is told everything the fine-tune learned
-BASE_SYSTEM_PROMPT_PATH = Path("configs/base_system_prompt.txt")
-
 
 def with_system_prompt(prompts: list[list[dict]], system_prompt: str) -> list[list[dict]]:
     """Replace the system message at the start of each conversation with system_prompt."""
@@ -58,8 +55,8 @@ def summarise(scores: list[dict]) -> dict:
     return {metric: mean(s[metric] for s in scores) for metric in METRICS}
 
 
-def save_results(name: str, prompts, references: list[str], predictions: list[str]) -> None:
-    """Score the replies and save every row plus the averages to outputs/eval_<name>*."""
+def save_results(name: str, prompts, references: list[str], predictions: list[str]) -> dict:
+    """Score the replies, save rows and averages to outputs/eval_<name>*, return the averages."""
     scores = score(predictions, references)
 
     # One line per test question: what was asked, the gold reply, the model's reply, its scores
@@ -74,7 +71,7 @@ def save_results(name: str, prompts, references: list[str], predictions: list[st
     (out / f"eval_{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (out / f"eval_{name}_summary.json").write_text(json.dumps(summary, indent=2))
 
-    print(name, summary)
+    return summary
 
 
 def main() -> None:
@@ -87,14 +84,16 @@ def main() -> None:
     cfg = load_config()
     prompts, references = load_test(cfg["data"]["test_path"])
 
+    # Base model gets the full M-PAC, style and scope rules: everything the fine-tune learned
     if args.base:
-        prompts = with_system_prompt(prompts, BASE_SYSTEM_PROMPT_PATH.read_text().strip())
+        system_prompt = Path(cfg["evaluation"]["base_system_prompt_path"]).read_text().strip()
+        prompts = with_system_prompt(prompts, system_prompt)
 
     name = "base" if args.base else "finetuned"
     model, processor = load_model(cfg, adapter=not args.base)
     predictions = [generate_reply(model, processor, p) for p in prompts]
 
-    save_results(name, prompts, references, predictions)
+    print(name, save_results(name, prompts, references, predictions))
 
 
 if __name__ == "__main__":

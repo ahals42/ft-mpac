@@ -17,9 +17,10 @@ MESSAGES = [
 
 def test_reply_claude_sends_system_separately_with_thinking_off():
     client = mock.Mock()
-    client.messages.create.return_value.content = [mock.Mock(type="text", text=" Try a short walk. ")]
+    text_block = mock.Mock(type="text", text=" Try a short walk. ")
+    client.messages.create.return_value.content = [text_block]
 
-    reply = evaluate_frontier.reply_claude(client, MESSAGES)
+    reply = evaluate_frontier.reply_claude(client, "claude-haiku-5-5", MESSAGES)
 
     kwargs = client.messages.create.call_args.kwargs
     assert reply == "Try a short walk."
@@ -27,13 +28,14 @@ def test_reply_claude_sends_system_separately_with_thinking_off():
     assert kwargs["messages"] == MESSAGES[1:]
     assert kwargs["thinking"] == {"type": "disabled"}
     assert kwargs["max_tokens"] == 200
+    assert kwargs["model"] == "claude-haiku-5-5"
 
 
 def test_reply_gpt_sends_instructions_with_reasoning_off():
     client = mock.Mock()
     client.responses.create.return_value.output_text = " Try a short walk. "
 
-    reply = evaluate_frontier.reply_gpt(client, MESSAGES)
+    reply = evaluate_frontier.reply_gpt(client, "gpt-6-luna", MESSAGES)
 
     kwargs = client.responses.create.call_args.kwargs
     assert reply == "Try a short walk."
@@ -41,3 +43,4 @@ def test_reply_gpt_sends_instructions_with_reasoning_off():
     assert kwargs["input"] == MESSAGES[1:]
     assert kwargs["reasoning"] == {"effort": "none"}
     assert kwargs["max_output_tokens"] == 200
+    assert kwargs["model"] == "gpt-6-luna"

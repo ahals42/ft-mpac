@@ -25,7 +25,6 @@ ft-mpac/
 │   ├── stats.py               # 95% CIs, paired test and BH correction, fine-tuned vs each model
 │   └── inference.py           # Load the base model + adapter and chat with it
 ├── tests/                     # Data format and code tests
-├── .env.example               # API key names for evaluate_frontier.py (copy to .env)
 ├── requirements.txt           # Dependencies
 └── pytest.ini                 # Lets tests import src/
 ```
@@ -57,14 +56,14 @@ Settings are in `configs/lora_config.yaml`.
 
 ### Frontier models
 
-`evaluate_frontier.py` scores Claude Haiku 5.5 and GPT-6 Luna on the same test set, with the same system prompt as the base model, a 200-token reply cap and thinking off. Add `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` to Colab Secrets, or copy `.env.example` to `.env` and fill them in when running locally. No GPU is needed.
+`evaluate_frontier.py` scores Claude Haiku 5.5 and GPT-6 Luna on the same test set, with the same system prompt as the base model, a 200-token reply cap and thinking off. Add `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` to Colab Secrets, or put them in a `.env` file (gitignored) when running locally. No GPU is needed.
 
 ```python
 import os
 os.environ["ANTHROPIC_API_KEY"] = userdata.get("ANTHROPIC_API_KEY")
 os.environ["OPENAI_API_KEY"] = userdata.get("OPENAI_API_KEY")
-!python src/evaluate_frontier.py --model claude-haiku-5-5
-!python src/evaluate_frontier.py --model gpt-6-luna
+!python src/evaluate_frontier.py --provider claude   # model IDs are in configs/lora_config.yaml
+!python src/evaluate_frontier.py --provider gpt
 ```
 
 Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` compares the fine-tuned model with each other model: 95% bootstrap confidence intervals, a paired Wilcoxon test and Benjamini-Hochberg adjusted p-values (over all tests together), saved to `outputs/stats.json`, for all rows, in scope (coaching) vs out of scope, and each category in `data/categories.jsonl`.

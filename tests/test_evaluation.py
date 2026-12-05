@@ -1,5 +1,6 @@
 """Tests for evaluation.py, with Hugging Face evaluate metrics mocked so nothing is downloaded."""
 
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -59,11 +60,15 @@ def test_with_system_prompt_replaces_only_the_system_message():
 
     result = evaluation.with_system_prompt(prompts, "full rules")
 
-    assert result == [[{"role": "system", "content": "full rules"}, {"role": "user", "content": "hi"}]]
+    assert result == [
+        [{"role": "system", "content": "full rules"}, {"role": "user", "content": "hi"}]
+    ]
 
 
 def test_base_system_prompt_file_has_the_scope_rules():
-    text = evaluation.BASE_SYSTEM_PROMPT_PATH.read_text()
+    path = evaluation.load_config()["evaluation"]["base_system_prompt_path"]
+
+    text = Path(path).read_text()
 
     assert text.startswith("You are a helpful assistant who is an expert in the Multi-Process")
     assert "988" in text and "registered dietitian" in text

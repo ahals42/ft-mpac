@@ -26,3 +26,9 @@ data:
   train_path: data/train.jsonl
   val_path: data/val.jsonl
   test_path: data/test.jsonl
+  categories_path: data/categories.jsonl  # read by stats.py to split results by category
+
+evaluation:
+  base_system_prompt_path: configs/base_system_prompt.txt  # full rules for base and frontier
+  claude_model: claude-haiku-5-5
+  gpt_model: gpt-6-luna

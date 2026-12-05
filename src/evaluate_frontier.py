@@ -1,21 +1,22 @@
-"""Score frontier API models on the test set with the same system prompt and scoring as the base model."""
+"""Score frontier API models on the test set, with the base model's system prompt and scoring."""
 
 import argparse
+from pathlib import Path
 
 import anthropic
 import openai
 from dotenv import load_dotenv
 
-from evaluation import BASE_SYSTEM_PROMPT_PATH, load_test, save_results, with_system_prompt
+from evaluation import load_test, save_results, with_system_prompt
 from train import load_config
 
 MAX_TOKENS = 200  # same reply cap as the open-weight models in inference.py
 
 
-def reply_claude(client: anthropic.Anthropic, messages: list[dict]) -> str:
-    """Claude Haiku 5.5 reply with thinking off; the system message goes in the system field."""
+def reply_claude(client: anthropic.Anthropic, model: str, messages: list[dict]) -> str:
+    """Claude reply with thinking off; the system message goes in the system field."""
     response = client.messages.create(
-        model="claude-haiku-5-5",
+        model=model,
         max_tokens=MAX_TOKENS,
         thinking={"type": "disabled"},
         system=messages[0]["content"],
@@ -25,10 +26,10 @@ def reply_claude(client: anthropic.Anthropic, messages: list[dict]) -> str:
     return "".join(block.text for block in response.content if block.type == "text").strip()
 
 
-def reply_gpt(client: openai.OpenAI, messages: list[dict]) -> str:
-    """GPT-6 Luna reply with reasoning off; the system message goes in instructions."""
+def reply_gpt(client: openai.OpenAI, model: str, messages: list[dict]) -> str:
+    """GPT reply with reasoning off; the system message goes in instructions."""
     response = client.responses.create(
-        model="gpt-6-luna",
+        model=model,
         reasoning={"effort": "none"},
         max_output_tokens=MAX_TOKENS,
         instructions=messages[0]["content"],
@@ -38,28 +39,32 @@ def reply_gpt(client: openai.OpenAI, messages: list[dict]) -> str:
     return response.output_text.strip()
 
 
-# Model name (used in output file names) -> (client class, reply function)
-MODELS = {
-    "claude-haiku-5-5": (anthropic.Anthropic, reply_claude),
-    "gpt-6-luna": (openai.OpenAI, reply_gpt),
+# Provider -> (client class, reply function); the model IDs are in the config
+PROVIDERS = {
+    "claude": (anthropic.Anthropic, reply_claude),
+    "gpt": (openai.OpenAI, reply_gpt),
 }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", choices=MODELS, required=True)
+    parser.add_argument("--provider", choices=PROVIDERS, required=True)
     args = parser.parse_args()
 
     load_dotenv()  # API keys from .env; does nothing if the file is missing (e.g. Colab Secrets)
 
-    prompts, references = load_test(load_config()["data"]["test_path"])
-    prompts = with_system_prompt(prompts, BASE_SYSTEM_PROMPT_PATH.read_text().strip())
+    cfg = load_config()
+    model = cfg["evaluation"][f"{args.provider}_model"]
 
-    client_class, reply = MODELS[args.model]
+    prompts, references = load_test(cfg["data"]["test_path"])
+    system_prompt = Path(cfg["evaluation"]["base_system_prompt_path"]).read_text().strip()
+    prompts = with_system_prompt(prompts, system_prompt)
+
+    client_class, reply = PROVIDERS[args.provider]
     client = client_class()
-    predictions = [reply(client, p) for p in prompts]
+    predictions = [reply(client, model, p) for p in prompts]
 
-    save_results(args.model, prompts, references, predictions)
+    print(model, save_results(model, prompts, references, predictions))
 
 
 if __name__ == "__main__":

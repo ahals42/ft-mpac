@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("scipy")
+pytest.importorskip("torch")  # stats.py reads the config through train.py
 import stats  # noqa: E402  (our src/stats.py, via pytest.ini pythonpath)
 
 

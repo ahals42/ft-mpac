@@ -7,13 +7,13 @@ from pathlib import Path
 import numpy as np
 from scipy import stats
 
+from train import load_config
+
 OUTPUTS = Path("outputs")
-CATEGORIES_PATH = "data/categories.jsonl"
 IN_SCOPE = "coaching"  # every other category is an out-of-scope request
-OTHER_MODELS = ["base", "claude-haiku-5-5", "gpt-6-luna"]  # prompted base, then frontier models
 
 
-def load_categories(path: str = CATEGORIES_PATH) -> np.ndarray:
+def load_categories(path: str) -> np.ndarray:
     """Category of each test row, in test-set order."""
     with open(path) as f:
         rows = [json.loads(line) for line in f]
@@ -87,7 +87,7 @@ def compare_groups(finetuned, other, masks: dict[str, np.ndarray]) -> dict:
 
 
 def add_bh(results: dict) -> None:
-    """Add a Benjamini-Hochberg adjusted p (wilcoxon_p_bh) to every test, over all tests together."""
+    """Add a Benjamini-Hochberg adjusted p (wilcoxon_p_bh) to every test, over all tests."""
     tests = [
         test
         for groups in results.values()
@@ -113,11 +113,13 @@ def print_group(name: str, metrics: dict) -> None:
 
 
 def main() -> None:
-    masks = group_masks(load_categories())
+    cfg = load_config()
+    masks = group_masks(load_categories(cfg["data"]["categories_path"]))
     finetuned = load_scores("finetuned")
 
-    # Compare against every other model that has been evaluated so far
-    others = [name for name in OTHER_MODELS if (OUTPUTS / f"eval_{name}.jsonl").exists()]
+    # Prompted base, then the frontier models: compare against those evaluated so far
+    models = ["base", cfg["evaluation"]["claude_model"], cfg["evaluation"]["gpt_model"]]
+    others = [name for name in models if (OUTPUTS / f"eval_{name}.jsonl").exists()]
     results = {name: compare_groups(finetuned, load_scores(name), masks) for name in others}
     add_bh(results)
 
