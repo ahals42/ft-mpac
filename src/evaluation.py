@@ -58,6 +58,25 @@ def summarise(scores: list[dict]) -> dict:
     return {metric: mean(s[metric] for s in scores) for metric in METRICS}
 
 
+def save_results(name: str, prompts, references: list[str], predictions: list[str]) -> None:
+    """Score the replies and save every row plus the averages to outputs/eval_<name>*."""
+    scores = score(predictions, references)
+
+    # One line per test question: what was asked, the gold reply, the model's reply, its scores
+    rows = [
+        {"line": i + 1, "question": p[-1]["content"], "gold": ref, "reply": pred, **s}
+        for i, (p, ref, pred, s) in enumerate(zip(prompts, references, predictions, scores))
+    ]
+    summary = summarise(scores)
+
+    out = Path("outputs")
+    out.mkdir(exist_ok=True)
+    (out / f"eval_{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (out / f"eval_{name}_summary.json").write_text(json.dumps(summary, indent=2))
+
+    print(name, summary)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -75,21 +94,7 @@ def main() -> None:
     model, processor = load_model(cfg, adapter=not args.base)
     predictions = [generate_reply(model, processor, p) for p in prompts]
 
-    scores = score(predictions, references)
-
-    # One line per test question: what was asked, the gold reply, the model's reply, its scores
-    rows = [
-        {"line": i + 1, "question": p[-1]["content"], "gold": ref, "reply": pred, **s}
-        for i, (p, ref, pred, s) in enumerate(zip(prompts, references, predictions, scores))
-    ]
-    summary = summarise(scores)
-
-    out = Path("outputs")
-    out.mkdir(exist_ok=True)
-    (out / f"eval_{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    (out / f"eval_{name}_summary.json").write_text(json.dumps(summary, indent=2))
-
-    print(name, summary)
+    save_results(name, prompts, references, predictions)
 
 
 if __name__ == "__main__":

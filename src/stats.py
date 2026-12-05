@@ -1,5 +1,5 @@
-"""Compare fine-tuned and base model test scores: 95% bootstrap CIs and a paired Wilcoxon test,
-for all rows, in vs out of scope, and each category."""
+"""Compare the fine-tuned model with each other model: 95% bootstrap CIs, a paired Wilcoxon test
+and Benjamini-Hochberg adjusted p, for all rows, in vs out of scope, and each category."""
 
 import json
 from pathlib import Path
@@ -10,6 +10,7 @@ from scipy import stats
 OUTPUTS = Path("outputs")
 CATEGORIES_PATH = "data/categories.jsonl"
 IN_SCOPE = "coaching"  # every other category is an out-of-scope request
+OTHER_MODELS = ["base", "claude-haiku-5-5", "gpt-6-luna"]  # prompted base, then frontier models
 
 
 def load_categories(path: str = CATEGORIES_PATH) -> np.ndarray:
@@ -54,58 +55,80 @@ def mean_ci(values: np.ndarray) -> dict:
     return {"mean": float(values.mean()), "ci_low": float(ci.low), "ci_high": float(ci.high)}
 
 
-def compare(finetuned: dict[str, np.ndarray], base: dict[str, np.ndarray]) -> dict:
+def compare(finetuned: dict[str, np.ndarray], other: dict[str, np.ndarray]) -> dict:
     """For each metric: both models' means with 95% CIs, the paired difference, and Wilcoxon p."""
     results = {}
 
     for metric in finetuned:
         # Same questions in the same order, so the difference is paired per question
-        difference = finetuned[metric] - base[metric]
+        difference = finetuned[metric] - other[metric]
 
         results[metric] = {
             "finetuned": mean_ci(finetuned[metric]),
-            "base": mean_ci(base[metric]),
+            "other": mean_ci(other[metric]),
             "difference": mean_ci(difference),
-            "wilcoxon_p": float(stats.wilcoxon(finetuned[metric], base[metric]).pvalue),
+            "wilcoxon_p": float(stats.wilcoxon(finetuned[metric], other[metric]).pvalue),
         }
 
     return results
 
 
-def compare_groups(finetuned, base, masks: dict[str, np.ndarray]) -> dict:
+def compare_groups(finetuned, other, masks: dict[str, np.ndarray]) -> dict:
     """compare() on the rows of each group, with the group size n."""
     results = {}
 
     for group, mask in masks.items():
         group_finetuned = {metric: values[mask] for metric, values in finetuned.items()}
-        group_base = {metric: values[mask] for metric, values in base.items()}
+        group_other = {metric: values[mask] for metric, values in other.items()}
 
-        results[group] = {"n": int(mask.sum()), **compare(group_finetuned, group_base)}
+        results[group] = {"n": int(mask.sum()), "metrics": compare(group_finetuned, group_other)}
 
     return results
 
 
-def print_group(results: dict) -> None:
-    """One line per metric: both models' means with 95% CIs, the difference, and p."""
-    for metric, r in results.items():
-        f, b, d = r["finetuned"], r["base"], r["difference"]
+def add_bh(results: dict) -> None:
+    """Add a Benjamini-Hochberg adjusted p (wilcoxon_p_bh) to every test, over all tests together."""
+    tests = [
+        test
+        for groups in results.values()
+        for group in groups.values()
+        for test in group["metrics"].values()
+    ]
+    adjusted = stats.false_discovery_control([test["wilcoxon_p"] for test in tests])
+
+    for test, p in zip(tests, adjusted):
+        test["wilcoxon_p_bh"] = float(p)
+
+
+def print_group(name: str, metrics: dict) -> None:
+    """One line per metric: both models' means with 95% CIs, the difference, p and BH-adjusted p."""
+    for metric, r in metrics.items():
+        f, o, d = r["finetuned"], r["other"], r["difference"]
         print(
             f"{metric:13} fine-tuned {f['mean']:.3f} [{f['ci_low']:.3f}, {f['ci_high']:.3f}]  "
-            f"base {b['mean']:.3f} [{b['ci_low']:.3f}, {b['ci_high']:.3f}]  "
+            f"{name} {o['mean']:.3f} [{o['ci_low']:.3f}, {o['ci_high']:.3f}]  "
             f"difference {d['mean']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}]  "
-            f"p = {r['wilcoxon_p']:.2g}"
+            f"p = {r['wilcoxon_p']:.2g}, BH p = {r['wilcoxon_p_bh']:.2g}"
         )
 
 
 def main() -> None:
     masks = group_masks(load_categories())
-    results = compare_groups(load_scores("finetuned"), load_scores("base"), masks)
+    finetuned = load_scores("finetuned")
+
+    # Compare against every other model that has been evaluated so far
+    others = [name for name in OTHER_MODELS if (OUTPUTS / f"eval_{name}.jsonl").exists()]
+    results = {name: compare_groups(finetuned, load_scores(name), masks) for name in others}
+    add_bh(results)
 
     (OUTPUTS / "stats.json").write_text(json.dumps(results, indent=2))
 
-    for group, group_results in results.items():
-        print(f"\n{group} (n = {group_results.pop('n')})")
-        print_group(group_results)
+    for name, groups in results.items():
+        print(f"\n=== fine-tuned vs {name} ===")
+
+        for group, r in groups.items():
+            print(f"\n{group} (n = {r['n']})")
+            print_group(name, r["metrics"])
 
 
 if __name__ == "__main__":

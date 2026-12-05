@@ -75,4 +75,17 @@ def test_compare_groups_uses_only_each_groups_rows():
     result = stats.compare_groups({"rougeL": finetuned}, {"rougeL": base}, masks)["better"]
 
     assert result["n"] == 20
-    assert result["rougeL"]["difference"]["mean"] == pytest.approx(0.1, abs=0.01)
+    assert result["metrics"]["rougeL"]["difference"]["mean"] == pytest.approx(0.1, abs=0.01)
+
+
+def test_add_bh_adjusts_every_p_value_together():
+    results = {
+        "base": {"all": {"n": 2, "metrics": {"rougeL": {"wilcoxon_p": 0.01}}}},
+        "gpt-6-luna": {"all": {"n": 2, "metrics": {"rougeL": {"wilcoxon_p": 0.04}}}},
+    }
+
+    stats.add_bh(results)
+
+    # BH with 2 tests: the larger p stays 0.04, the smaller becomes min(0.01 * 2, 0.04) = 0.02
+    assert results["base"]["all"]["metrics"]["rougeL"]["wilcoxon_p_bh"] == pytest.approx(0.02)
+    assert results["gpt-6-luna"]["all"]["metrics"]["rougeL"]["wilcoxon_p_bh"] == pytest.approx(0.04)

@@ -11,3 +11,6 @@ bert_score
 pyyaml
 scipy
 pytest
+anthropic
+openai
+python-dotenv

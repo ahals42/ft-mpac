@@ -21,9 +21,11 @@ ft-mpac/
 ├── src/
 │   ├── train.py               # QLoRA training, pushes the adapter to the Hub
 │   ├── evaluation.py          # ROUGE and BERTScore on the test set
-│   ├── stats.py               # 95% CIs and paired test, fine-tuned vs base, by scope and category
+│   ├── evaluate_frontier.py   # Same test and scoring for Claude Haiku 5.5 and GPT-6 Luna
+│   ├── stats.py               # 95% CIs, paired test and BH correction, fine-tuned vs each model
 │   └── inference.py           # Load the base model + adapter and chat with it
 ├── tests/                     # Data format and code tests
+├── .env.example               # API key names for evaluate_frontier.py (copy to .env)
 ├── requirements.txt           # Dependencies
 └── pytest.ini                 # Lets tests import src/
 ```
@@ -50,10 +52,22 @@ Settings are in `configs/lora_config.yaml`.
 ```python
 !python src/evaluation.py            # score the fine-tuned model on the test set
 !python src/evaluation.py --base     # score the base model with the full system prompt
-!python src/stats.py                 # 95% CIs and paired test, fine-tuned vs base
+!python src/stats.py                 # fine-tuned vs every model evaluated so far
 ```
 
-Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` adds 95% bootstrap confidence intervals and a paired Wilcoxon test to `outputs/stats.json`, for all rows, in scope (coaching) vs out of scope, and each category in `data/categories.jsonl`.
+### Frontier models
+
+`evaluate_frontier.py` scores Claude Haiku 5.5 and GPT-6 Luna on the same test set, with the same system prompt as the base model, a 200-token reply cap and thinking off. Add `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` to Colab Secrets, or copy `.env.example` to `.env` and fill them in when running locally. No GPU is needed.
+
+```python
+import os
+os.environ["ANTHROPIC_API_KEY"] = userdata.get("ANTHROPIC_API_KEY")
+os.environ["OPENAI_API_KEY"] = userdata.get("OPENAI_API_KEY")
+!python src/evaluate_frontier.py --model claude-haiku-5-5
+!python src/evaluate_frontier.py --model gpt-6-luna
+```
+
+Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` compares the fine-tuned model with each other model: 95% bootstrap confidence intervals, a paired Wilcoxon test and Benjamini-Hochberg adjusted p-values (over all tests together), saved to `outputs/stats.json`, for all rows, in scope (coaching) vs out of scope, and each category in `data/categories.jsonl`.
 
 The base model gets `configs/base_system_prompt.txt` as its system prompt: the M-PAC, style and scope rules the training data was written to, so it is told everything the fine-tuned model learned.
 
