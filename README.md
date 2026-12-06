@@ -1,37 +1,50 @@
-# ft-mpac
+# QLoRA Fine-tuned M-PAC Qwen3.5-4B
 
-## Overview
+Open-weight Qwen3.5-4B fine-tuned with QLoRA as a locally deployable alternative to a rule-heavy frontier-API chatbot. It answers physical activity behaviour change questions in line with the Multi-Process Action Control (M-PAC) framework and declines out-of-scope requests (crises, emergencies, medical questions, unrelated tasks). Trained on a 3,477-conversation dataset modelled on 509 expert-approved M-PAC responses, with 0.36% of parameters trained on a single T4 GPU. On 500 held-out conversations it matched the reference replies more closely than the fully prompted base model, Claude Haiku 5.5 and GPT-6 Luna.
 
-QLoRA fine-tuning of [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) to answer physical activity behaviour change questions in line with the Multi-Process Action Control (M-PAC) framework.
+**Model:** [ahals42/ft-mpac-qwen3.5-4b-qlora](https://huggingface.co/ahals42/ft-mpac-qwen3.5-4b-qlora) (LoRA adapter for [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B))
 
-**Model:** [ahals42/ft-mpac-qwen3.5-4b-qlora](https://huggingface.co/ahals42/ft-mpac-qwen3.5-4b-qlora)
+## Results
 
-## File structure
+Mean scores against the reference replies on the 500-conversation test set. Every difference between the fine-tuned model and each other model is significant (paired Wilcoxon test, Benjamini-Hochberg adjusted p < 0.05).
+
+| Model | ROUGE-1 | ROUGE-2 | ROUGE-L | BERTScore F1 |
+|---|---|---|---|---|
+| **Fine-tuned Qwen3.5-4B** | **0.475** | **0.251** | **0.386** | **0.912** |
+| Qwen3.5-4B, full rules in the prompt | 0.307 | 0.076 | 0.204 | 0.880 |
+| Claude Haiku 5.5, same prompt | 0.345 | 0.110 | 0.233 | 0.882 |
+| GPT-6 Luna, same prompt | 0.353 | 0.113 | 0.243 | 0.885 |
+
+- **Biggest gain on out-of-scope requests:** ROUGE-L 0.593 against 0.236 to 0.304 for the other models.
+- **In-scope M-PAC questions:** ROUGE-L 0.298 against 0.190 to 0.221.
+- Per-reply scores, confidence intervals and results by category are in [`outputs/`](outputs/).
+
+ROUGE and BERTScore measure closeness to the reference replies (style, structure and scope handling), not answer quality on their own.
+
+## How it was built
+
+1. **Data.** 509 expert-approved M-PAC responses, in and out of scope, set the target behaviour. A frontier LLM, guided by custom M-PAC, style and scope rules, then generated 3,477 conversations modelled on them: 2,677 train, 300 validation, 500 held-out test.
+2. **Training.** QLoRA on all linear layers of Qwen3.5-4B (4-bit base, 0.36% of parameters trained, 3 epochs, best epoch kept by validation loss) on a single free Colab T4. The adapter is pushed to the Hugging Face Hub.
+3. **Evaluation.** The fine-tuned model, the base model given the full rules, and two frontier models given the same rules all answer the same test set. Replies are scored with ROUGE and BERTScore, then compared per question with bootstrap 95% confidence intervals, a paired Wilcoxon test and Benjamini-Hochberg correction, overall, by scope and by category.
+4. **Debugging.** The first evaluation showed weak emergency scores. Reading the replies showed the model answered correctly but kept generating made-up turns: Qwen3.5 stops at `<|endoftext|>` by default, not its end-of-turn token `<|im_end|>`. Fixing the stop token raised overall ROUGE-L from 0.281 to 0.386.
+
+![Training and validation loss](docs/loss.png)
+
+**Stack:** PyTorch, Hugging Face Transformers, TRL, PEFT, bitsandbytes, Accelerate, Datasets, Evaluate (ROUGE, BERTScore), SciPy, Anthropic and OpenAI APIs, pytest, Google Colab.
+
+## Repository
 
 ```
-ft-mpac/
-├── configs/
-│   ├── lora_config.yaml       # Model ID, LoRA layers, training settings, paths, Hub ID
-│   └── base_system_prompt.txt # Full M-PAC, style and scope rules for the base model
-├── data/
-│   ├── train.jsonl            # 2,677 training conversations
-│   ├── val.jsonl              # 300 validation conversations
-│   ├── test.jsonl             # 500 held-out test conversations
-│   └── categories.jsonl       # Labels for every row: category, process, construct, turns
-├── src/
-│   ├── train.py               # QLoRA training, pushes the adapter to the Hub
-│   ├── evaluation.py          # ROUGE and BERTScore on the test set
-│   ├── evaluate_frontier.py   # Same test and scoring for Claude Haiku 5.5 and GPT-6 Luna
-│   ├── stats.py               # 95% CIs, paired test and BH correction, fine-tuned vs each model
-│   └── inference.py           # Load the base model + adapter and chat with it
-├── tests/                     # Data format and code tests
-├── requirements.txt           # Dependencies
-└── pytest.ini                 # Lets tests import src/
+configs/   lora_config.yaml (every setting), base_system_prompt.txt (rules for the baselines)
+data/      train, val and test conversations, plus category labels
+src/       train.py, evaluation.py, evaluate_frontier.py, stats.py, inference.py
+tests/     pytest checks for the data and every module
+outputs/   per-reply scores, summaries, stats and the training log
 ```
 
-## Train
+## Run it
 
-On Google Colab, select a **T4 GPU** runtime and add `HF_TOKEN` (Hugging Face write token) and `GH_TOKEN` (GitHub read token) to Colab Secrets. Then run one line per cell:
+On Google Colab with a T4 GPU, add `HF_TOKEN` and `GH_TOKEN` to Colab Secrets (plus `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` for the frontier baselines), then:
 
 ```python
 from google.colab import userdata
@@ -39,41 +52,17 @@ token = userdata.get("GH_TOKEN")
 !git clone https://{token}@github.com/ahals42/ft-mpac.git
 %cd ft-mpac
 !pip install -r requirements.txt
-!pytest                              # data and code checks
-!python src/train.py --max_steps 5   # smoke test
-!python src/train.py                 # train and push the adapter to the Hub
-```
-
-Settings are in `configs/lora_config.yaml`.
-
-## Evaluate
-
-```python
-!python src/evaluation.py            # score the fine-tuned model on the test set
-!python src/evaluation.py --base     # score the base model with the full system prompt
-!python src/stats.py                 # fine-tuned vs every model evaluated so far
-```
-
-### Frontier models
-
-`evaluate_frontier.py` scores Claude Haiku 5.5 and GPT-6 Luna on the same test set, with the same system prompt as the base model, a 200-token reply cap and thinking off. Add `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` to Colab Secrets, or put them in a `.env` file (gitignored) when running locally. No GPU is needed.
-
-```python
+!pytest                                            # data and code checks
+!python src/train.py                               # train and push the adapter
+!python src/evaluation.py                          # fine-tuned model
+!python src/evaluation.py --base                   # base model with the full rules
 import os
 os.environ["ANTHROPIC_API_KEY"] = userdata.get("ANTHROPIC_API_KEY")
 os.environ["OPENAI_API_KEY"] = userdata.get("OPENAI_API_KEY")
-!python src/evaluate_frontier.py --provider claude   # model IDs are in configs/lora_config.yaml
+!python src/evaluate_frontier.py --provider claude # frontier baselines (no GPU needed)
 !python src/evaluate_frontier.py --provider gpt
+!python src/stats.py                               # CIs and significance tests
+!python src/inference.py                           # chat with the model
 ```
 
-Each run saves every test question with the gold reply, the model's reply and its scores (ROUGE-1, ROUGE-2, ROUGE-L, BERTScore F1) to `outputs/eval_<model>.jsonl`, and the averages to `outputs/eval_<model>_summary.json`. `stats.py` compares the fine-tuned model with each other model: 95% bootstrap confidence intervals, a paired Wilcoxon test and Benjamini-Hochberg adjusted p-values (over all tests together), saved to `outputs/stats.json`, for all rows, in scope (coaching) vs out of scope, and each category in `data/categories.jsonl`.
-
-The base model gets `configs/base_system_prompt.txt` as its system prompt: the M-PAC, style and scope rules the training data was written to, so it is told everything the fine-tuned model learned.
-
-## Run
-
-```python
-!python src/inference.py             # chat with the model (type quit to stop)
-```
-
-Loads the base model and the trained adapter from the Hub.
+Settings are in `configs/lora_config.yaml`.
