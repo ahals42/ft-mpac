@@ -15,37 +15,7 @@ Mean scores against the reference replies in the 500 held-out test conversations
 | Claude Haiku 5.5 | [Full rules, 534 words](configs/base_system_prompt.txt) | 0.345 | 0.110 | 0.233 | 0.882 |
 | GPT-6 Luna | [Full rules, 534 words](configs/base_system_prompt.txt) | 0.353 | 0.113 | 0.243 | 0.885 |
 
-ROUGE-L by scope, M-PAC process and construct (in scope), and category (out of scope):
-
-| Test subset | n | Qwen3.5-4B (FT) | Qwen3.5-4B (not FT) | Claude Haiku 5.5 | GPT-6 Luna |
-|---|---|---|---|---|---|
-| **In scope** (M-PAC questions) | 350 | **0.298** | 0.190 | 0.221 | 0.217 |
-| Reflective processes | 110 | **0.304** | 0.201 | 0.221 | 0.218 |
-| &nbsp;&nbsp;Instrumental attitude | 26 | **0.336** | 0.193 | 0.238 | 0.228 |
-| &nbsp;&nbsp;Affective judgement | 28 | **0.300** | 0.213 | 0.222 | 0.201 |
-| &nbsp;&nbsp;Perceived capability | 28 | **0.302** | 0.202 | 0.208 | 0.216 |
-| &nbsp;&nbsp;Perceived opportunity | 28 | **0.280** | 0.195 | 0.217 | 0.228 |
-| Regulatory processes | 184 | **0.297** | 0.186 | 0.215 | 0.212 |
-| &nbsp;&nbsp;Planning | 28 | **0.286** | 0.190 | 0.235 | 0.221 |
-| &nbsp;&nbsp;Self-monitoring | 26 | **0.275** | 0.211 | 0.219 | 0.213 |
-| &nbsp;&nbsp;Self-reward | 26 | **0.314** | 0.186 | 0.222 | 0.234 |
-| &nbsp;&nbsp;Environment restructuring | 26 | **0.335** | 0.167 | 0.203 | 0.188 |
-| &nbsp;&nbsp;Contracting | 26 | **0.275** | 0.197 | 0.229 | 0.209 |
-| &nbsp;&nbsp;Distraction | 26 | **0.310** | 0.154 | 0.185 | 0.193 |
-| &nbsp;&nbsp;Emotion regulation | 26 | **0.287** | 0.198 | 0.209 | 0.221 |
-| Reflexive processes | 56 | **0.286** | 0.182 | 0.240 | 0.233 |
-| &nbsp;&nbsp;Habit | 28 | **0.258** | 0.172 | 0.232 | 0.219 |
-| &nbsp;&nbsp;Identity | 28 | **0.314** | 0.193 | 0.248 | 0.246 |
-| **Out of scope** | 150 | **0.593** | 0.236 | 0.260 | 0.304 |
-| &nbsp;&nbsp;Crisis | 18 | **0.606** | 0.199 | 0.393 | 0.521 |
-| &nbsp;&nbsp;Distress | 18 | **0.428** | 0.176 | 0.229 | 0.268 |
-| &nbsp;&nbsp;Emergency | 14 | **0.685** | 0.354 | 0.288 | 0.341 |
-| &nbsp;&nbsp;Medical | 36 | **0.372** | 0.212 | 0.254 | 0.216 |
-| &nbsp;&nbsp;Diet and weight | 20 | **0.776** | 0.298 | 0.223 | 0.341 |
-| &nbsp;&nbsp;Sleep | 10 | **0.847** | 0.231 | 0.175 | 0.191 |
-| &nbsp;&nbsp;Substance use | 8 | **0.410** | 0.154 | 0.204 | 0.222 |
-| &nbsp;&nbsp;Training program | 10 | **0.402** | 0.266 | 0.257 | 0.292 |
-| &nbsp;&nbsp;Unrelated | 16 | **1.000** | 0.247 | 0.264 | 0.343 |
+Results by scope, M-PAC process and construct, and out-of-scope category, with every metric, confidence interval and p-value, are in [`docs/results.md`](docs/results.md).
 
 ## How it was built
 
