@@ -1,4 +1,5 @@
-outputs/
+# training checkpoints are large; the results in outputs/ are tracked
+outputs/qwen3.5-4b-qlora/
 __pycache__/
 .pytest_cache/
 .env
