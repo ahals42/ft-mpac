@@ -72,3 +72,16 @@ def test_generate_reply_turns_thinking_off_and_is_greedy():
 
     assert processor.apply_chat_template.call_args.kwargs["enable_thinking"] is False
     assert model.generate.call_args.kwargs["do_sample"] is False
+
+
+def test_generate_reply_stops_at_the_tokenizers_end_of_turn():
+    processor = mock.Mock()
+    processor.tokenizer.eos_token_id = 248046  # <|im_end|> in Qwen3.5
+    processor.apply_chat_template.return_value = FakeInputs(input_ids=torch.tensor([[1]]))
+    processor.batch_decode.return_value = ["ok"]
+    model = mock.Mock()
+    model.generate.return_value = torch.tensor([[1, 2]])
+
+    inference.generate_reply(model, processor, [])
+
+    assert model.generate.call_args.kwargs["eos_token_id"] == 248046

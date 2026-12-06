@@ -46,8 +46,15 @@ def generate_replies(model, processor, conversations: list[list[dict]], batch_si
             padding=True,
         ).to(model.device)
 
-        # Greedy decoding so replies are repeatable; 200 tokens covers 2 to 3 sentences
-        output = model.generate(**inputs, max_new_tokens=200, do_sample=False)
+        # Greedy decoding so replies are repeatable; 200 tokens covers 2 to 3 sentences.
+        # Stop at <|im_end|> (the tokenizer's end of turn): the model config stops only at
+        # <|endoftext|>, which the fine-tuned model often skips, so it ran on into made-up turns
+        output = model.generate(
+            **inputs,
+            max_new_tokens=200,
+            do_sample=False,
+            eos_token_id=processor.tokenizer.eos_token_id,
+        )
 
         new_tokens = output[:, inputs["input_ids"].shape[1] :]
         decoded = processor.batch_decode(new_tokens, skip_special_tokens=True)
