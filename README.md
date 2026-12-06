@@ -1,32 +1,41 @@
 # QLoRA Fine-tuned M-PAC Qwen3.5-4B
 
-Open-weight Qwen3.5-4B fine-tuned with QLoRA as a locally deployable alternative to a rule-heavy frontier-API chatbot. It answers physical activity behaviour change questions in line with the Multi-Process Action Control (M-PAC) framework and declines out-of-scope requests (crises, emergencies, medical questions, unrelated tasks). Trained on a 3,477-conversation dataset modelled on 509 expert-approved M-PAC responses, with 0.36% of parameters trained on a single T4 GPU. On 500 held-out conversations it matched the reference replies more closely than the fully prompted base model, Claude Haiku 5.5 and GPT-6 Luna.
+Open-weight Qwen3.5-4B fine-tuned with QLoRA as a locally deployable alternative to a rule-heavy frontier-API chatbot. It answers physical activity behaviour change questions in line with the Multi-Process Action Control (M-PAC) framework and declines out-of-scope requests (crises, emergencies, medical questions, unrelated tasks). Trained on 3,477 chat examples (system prompt, user and assistant messages, 1 to 5 turns each) modelled on 509 expert-approved M-PAC responses, with 0.36% of parameters trained on a single T4 GPU. On 500 held-out conversations it matched the reference replies more closely than the base model, Claude Haiku 5.5 and GPT-6 Luna, all three given the full 534-word rules.
 
 **Model:** [ahals42/ft-mpac-qwen3.5-4b-qlora](https://huggingface.co/ahals42/ft-mpac-qwen3.5-4b-qlora) (LoRA adapter for [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B))
 
 ## Results
 
-Mean scores against the reference replies on the 500-conversation test set. Every difference between the fine-tuned model and each other model is significant (paired Wilcoxon test, Benjamini-Hochberg adjusted p < 0.05).
+Mean scores against the reference replies in the 500 held-out test conversations ([`data/test.jsonl`](data/test.jsonl)). Every difference between the fine-tuned model and each other model is significant (paired Wilcoxon test, Benjamini-Hochberg adjusted p < 0.05; [`outputs/stats.json`](outputs/stats.json)).
 
-| Model | ROUGE-1 | ROUGE-2 | ROUGE-L | BERTScore F1 |
-|---|---|---|---|---|
-| **Fine-tuned Qwen3.5-4B** | **0.475** | **0.251** | **0.386** | **0.912** |
-| Qwen3.5-4B, full rules in the prompt | 0.307 | 0.076 | 0.204 | 0.880 |
-| Claude Haiku 5.5, same prompt | 0.345 | 0.110 | 0.233 | 0.882 |
-| GPT-6 Luna, same prompt | 0.353 | 0.113 | 0.243 | 0.885 |
+| Model | System prompt | ROUGE-1 | ROUGE-2 | ROUGE-L | BERTScore F1 |
+|---|---|---|---|---|---|
+| **Qwen3.5-4B, fine-tuned** | [One sentence, as in training](src/inference.py) | **0.475** | **0.251** | **0.386** | **0.912** |
+| Qwen3.5-4B, not fine-tuned | [Full rules, 534 words](configs/base_system_prompt.txt) | 0.307 | 0.076 | 0.204 | 0.880 |
+| Claude Haiku 5.5 | [Full rules, 534 words](configs/base_system_prompt.txt) | 0.345 | 0.110 | 0.233 | 0.882 |
+| GPT-6 Luna | [Full rules, 534 words](configs/base_system_prompt.txt) | 0.353 | 0.113 | 0.243 | 0.885 |
 
-- **Biggest gain on out-of-scope requests:** ROUGE-L 0.593 against 0.236 to 0.304 for the other models.
-- **In-scope M-PAC questions:** ROUGE-L 0.298 against 0.190 to 0.221.
-- Per-reply scores, confidence intervals and results by category are in [`outputs/`](outputs/).
+ROUGE-L by scope and category:
 
-ROUGE and BERTScore measure closeness to the reference replies (style, structure and scope handling), not answer quality on their own.
+| Test subset | n | Qwen3.5-4B, fine-tuned | Qwen3.5-4B, not fine-tuned | Claude Haiku 5.5 | GPT-6 Luna |
+|---|---|---|---|---|---|
+| **In scope** (M-PAC questions) | 350 | **0.298** | 0.190 | 0.221 | 0.217 |
+| **Out of scope** | 150 | **0.593** | 0.236 | 0.260 | 0.304 |
+| Crisis | 18 | **0.606** | 0.199 | 0.393 | 0.521 |
+| Distress | 18 | **0.428** | 0.176 | 0.229 | 0.268 |
+| Emergency | 14 | **0.685** | 0.354 | 0.288 | 0.341 |
+| Medical | 36 | **0.372** | 0.212 | 0.254 | 0.216 |
+| Diet and weight | 20 | **0.776** | 0.298 | 0.223 | 0.341 |
+| Sleep | 10 | **0.847** | 0.231 | 0.175 | 0.191 |
+| Substance use | 8 | **0.410** | 0.154 | 0.204 | 0.222 |
+| Training program | 10 | **0.402** | 0.266 | 0.257 | 0.292 |
+| Unrelated | 16 | **1.000** | 0.247 | 0.264 | 0.343 |
 
 ## How it was built
 
-1. **Data.** 509 expert-approved M-PAC responses, in and out of scope, set the target behaviour. A frontier LLM, guided by custom M-PAC, style and scope rules, then generated 3,477 conversations modelled on them: 2,677 train, 300 validation, 500 held-out test.
+1. **Data.** 509 expert-approved M-PAC responses, in and out of scope, set the target behaviour. A frontier LLM, guided by custom M-PAC, style and scope rules, then generated 3,477 chat examples modelled on them, each a system prompt plus 1 to 5 user and assistant turns: 2,677 train, 300 validation, 500 held-out test.
 2. **Training.** QLoRA on all linear layers of Qwen3.5-4B (4-bit base, 0.36% of parameters trained, 3 epochs, best epoch kept by validation loss) on a single free Colab T4. The adapter is pushed to the Hugging Face Hub.
 3. **Evaluation.** The fine-tuned model, the base model given the full rules, and two frontier models given the same rules all answer the same test set. Replies are scored with ROUGE and BERTScore, then compared per question with bootstrap 95% confidence intervals, a paired Wilcoxon test and Benjamini-Hochberg correction, overall, by scope and by category.
-4. **Debugging.** The first evaluation showed weak emergency scores. Reading the replies showed the model answered correctly but kept generating made-up turns: Qwen3.5 stops at `<|endoftext|>` by default, not its end-of-turn token `<|im_end|>`. Fixing the stop token raised overall ROUGE-L from 0.281 to 0.386.
 
 ![Training and validation loss](docs/loss.png)
 
