@@ -1,5 +1,6 @@
 """Compare the fine-tuned model with each other model: 95% bootstrap CIs, a paired Wilcoxon test
-and Benjamini-Hochberg adjusted p, for all rows, in vs out of scope, and each category."""
+and Benjamini-Hochberg adjusted p, for all rows, in vs out of scope, each category, and each
+M-PAC process and construct of the in-scope rows."""
 
 import json
 from pathlib import Path
@@ -13,26 +14,30 @@ OUTPUTS = Path("outputs")
 IN_SCOPE = "coaching"  # every other category is an out-of-scope request
 
 
-def load_categories(path: str) -> np.ndarray:
-    """Category of each test row, in test-set order."""
+def load_labels(path: str) -> dict[str, np.ndarray]:
+    """Category, M-PAC process and construct of each test row, in test-set order."""
     with open(path) as f:
         rows = [json.loads(line) for line in f]
 
     test = sorted((r for r in rows if r["split"] == "test"), key=lambda r: r["line"])
 
-    return np.array([r["category"] for r in test])
+    return {key: np.array([r[key] for r in test]) for key in ["category", "process", "construct"]}
 
 
-def group_masks(categories: np.ndarray) -> dict[str, np.ndarray]:
-    """Which rows belong to each group: all, in scope, out of scope, then each category."""
-    masks = {
-        "all": np.full(len(categories), True),
-        "in_scope": categories == IN_SCOPE,
-        "out_of_scope": categories != IN_SCOPE,
-    }
+def group_masks(labels: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Which rows belong to each group: all, in scope, out of scope, each category, then each
+    M-PAC process and construct of the in-scope rows."""
+    categories = labels["category"]
+    in_scope = categories == IN_SCOPE
+    masks = {"all": np.full(len(categories), True), "in_scope": in_scope, "out_of_scope": ~in_scope}
 
     for category in sorted(set(categories)):
         masks[category] = categories == category
+
+    # Only in-scope rows are M-PAC questions, so only they have a process and construct
+    for key in ["process", "construct"]:
+        for value in sorted(set(labels[key][in_scope])):
+            masks[value] = in_scope & (labels[key] == value)
 
     return masks
 
@@ -114,7 +119,7 @@ def print_group(name: str, metrics: dict) -> None:
 
 def main() -> None:
     cfg = load_config()
-    masks = group_masks(load_categories(cfg["data"]["categories_path"]))
+    masks = group_masks(load_labels(cfg["data"]["categories_path"]))
     finetuned = load_scores("finetuned")
 
     # Prompted base, then the frontier models: compare against those evaluated so far

@@ -42,28 +42,41 @@ def test_load_scores_reads_metrics_in_test_order(tmp_path, monkeypatch):
     assert scores["rouge1"].tolist() == [0.4, 0.6]
 
 
-def test_load_categories_reads_test_rows_in_line_order(tmp_path):
+def test_load_labels_reads_test_rows_in_line_order(tmp_path):
     rows = [
-        {"split": "train", "line": 1, "category": "coaching"},
-        {"split": "test", "line": 2, "category": "sleep"},
-        {"split": "test", "line": 1, "category": "coaching"},
+        {"split": "train", "line": 1, "category": "coaching", "process": "reflexive",
+         "construct": "habit"},
+        {"split": "test", "line": 2, "category": "sleep", "process": "none", "construct": "none"},
+        {"split": "test", "line": 1, "category": "coaching", "process": "regulatory",
+         "construct": "planning"},
     ]
     path = tmp_path / "categories.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
 
-    assert stats.load_categories(str(path)).tolist() == ["coaching", "sleep"]
+    labels = stats.load_labels(str(path))
+
+    assert labels["category"].tolist() == ["coaching", "sleep"]
+    assert labels["construct"].tolist() == ["planning", "none"]
 
 
-def test_group_masks_split_in_and_out_of_scope_and_each_category():
-    categories = np.array(["coaching", "sleep", "coaching", "crisis"])
+def test_group_masks_split_scope_category_process_and_construct():
+    labels = {
+        "category": np.array(["coaching", "sleep", "coaching", "crisis"]),
+        "process": np.array(["regulatory", "none", "reflexive", "none"]),
+        "construct": np.array(["planning", "none", "habit", "none"]),
+    }
 
-    masks = stats.group_masks(categories)
+    masks = stats.group_masks(labels)
 
-    assert list(masks) == ["all", "in_scope", "out_of_scope", "coaching", "crisis", "sleep"]
-    assert masks["all"].tolist() == [True, True, True, True]
+    assert list(masks) == [
+        "all", "in_scope", "out_of_scope", "coaching", "crisis", "sleep",
+        "reflexive", "regulatory", "habit", "planning",
+    ]
     assert masks["in_scope"].tolist() == [True, False, True, False]
     assert masks["out_of_scope"].tolist() == [False, True, False, True]
     assert masks["sleep"].tolist() == [False, True, False, False]
+    assert masks["regulatory"].tolist() == [True, False, False, False]
+    assert masks["habit"].tolist() == [False, False, True, False]
 
 
 def test_compare_groups_uses_only_each_groups_rows():
